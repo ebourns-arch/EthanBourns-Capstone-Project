@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <title>FishWatch</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" type="text/css" href="style.css">
+    <link rel="shortcut icon" href="fish.png">
+
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+</head>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="">
+    </script>
+<button aria-controls="menu-content" aria-expanded="false" id="menu-toggle">
+    Log Fish ☰
+</button>
+<div id="menu-content" hidden> <!-- menu for user input -->
+    <form id="fish-data-form">
+        <div>
+            <label for="input-preference">Fish Species:</label>
+            <select id="input-preference" name="preference">
+                <option value="" disabled selected>Select an option</option>
+            </select>
+        </div>
+        <div>
+            <label for="input_weight">Weight (Lbs):</label>
+            <input type="number" id="input-weight" name="weight" step="0.01" placeholder="Enter the fishes weight">
+        </div>
+        <div>
+            <label for="input_length">length (Inches):</label>
+            <input type="number" id="input_length" name="length" size="20"
+                placeholder="Enter the fishes length in inches">
+        </div>
+        <div>
+            <label for="input_Latitude">Latitude:</label>
+            <input type="number" id="input-Latitude" name="Latitude" step="0.000001" placeholder="Enter the Latitude">
+        </div>
+        <div>
+            <label for="input_longitude">Longitude:</label>
+            <input type="number" id="input-Longitude" name="Longitude" step="0.000001"
+                placeholder="Enter the Longitude">
+        </div>
+        <div>
+            <label for="input_date">Month:</label>
+            <input type="number" id="input-date" name="date" step="0.01"
+                placeholder="Enter the month as a number: ie Aug = 8">
+        </div>
+
+        <button type="submit">Save</button>
+        <div id="message" style="margin-top: 15px; font-weight: bold;"></div>
+    </form>
+</div>
+<button aria-controls="filter-content" aria-expanded="false" id="filter-toggle">
+    Filter Map ☰
+</button>
+<div id="filter-content" hidden> <!-- menu for user filters-->
+    <div>
+        <label>Fish Species:</label>
+        <select id="filter-species">
+            <option value="all" disabled selected>All Species</option>
+        </select>
+    </div>
+    <hr style="margin: 5px 0;">
+    <div>
+        <label for="filter-min-weight">Min Weight:</label>
+        <input type="number" id="filter-min-weight" name="Min Lbs" step="0.01" placeholder="Enter the Weight">
+    </div>
+    <div>
+        <label for="filter-max-weight">Max Weight:</label>
+        <input type="number" id="filter-max-weight" name="Max Lbs" step="0.01" placeholder="Enter the Weight">
+    </div>
+    <hr style="margin: 5px 0;">
+    <div>
+        <label for="filter-min-length">Min Length:</label>
+        <input type="number" id="filter-min-length" name="Min Lbs" step="0.01" placeholder="Enter the Length">
+    </div>
+    <div>
+        <label for="filter-max-length">Max Length:</label>
+        <input type="number" id="filter-max-length" name="Max Lbs" step="0.01" placeholder="Enter the Length">
+    </div>
+    <hr style="margin: 5px 0;">
+    <div>
+        <label for="filter-year">Year:</label>
+        <input type="number" id="filter-year" name="Year" step="0.01" placeholder="Enter the Year">
+    </div>
+    <div>
+        <label for="filter-month">Month:</label>
+        <input type="number" id="filter-month" name="Month" step="0.01" placeholder="Enter the Month">
+    </div>
+    <hr style="margin: 5px 0;">
+    <div style="margin-bottom: 15px;">
+        <label>Invasive?</label>
+        <select id="filter-invasive">
+            <option value="all">Show All</option>
+            <option value="1">Invasive Only</option>
+            <option value="0">Non-Invasive Only</option>
+        </select>
+    </div>
+    <hr style="margin: 5px 0;">
+    <button onclick="applyFilters()" style="margin-top: 15px; font-weight: bold;">Apply
+        Filters</button>
+    <button onclick="clearFilters()" style="margin-top: 15px; font-weight: bold;">Clear
+        Filters</button>
+</div>
+<div id="weather-container">
+    <h4 style="margin: 0 0 5px 0; color: #1565c0;">Current Conditions</h4>
+    <div id="weather-loading" style="font-size: 0.9em;">Waiting for location...</div>
+    <div id="weather-display" hidden>
+        <strong style="font-size: 1.2;"><span id="w-temp">--</span>°F</strong>
+        <span id="w-desc" style="margin-bottom: 10px;">--</span>
+        <div style="font-size: 0.85em; margin-top: 5px;">
+            Wind: <span id="w-wind">--</span> mph
+        </div>
+    </div>
+</div>
+<div class="jar-container">
+    <div class="geolocationContainer">
+        <p id="location_line">
+            <span id="location_status">Attempting to locate you...</span> |
+            Latitude: <span id="latitude">N/A</span> |
+            Longitude: <span id="longitude">N/A</span>
+        </p>
+    </div>
+
+    <div class="mapContainer">
+        <div id="map"></div>
+    </div>
+</div>
+<script> /*geolocation script*/
+    if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(successFullgeoloca, failureGeoloca, {
+            enableHighAccuracy: true, //even with this location will be slightly off 
+            timeout: 5000,
+            maximumAge: 0
+        });
+    } else {
+        document.getElementById("location_status").innerHTML = "Geolocation is not supported by this browser.";
+    }
+    function successFullgeoloca(position) {
+        const latitude = position.coords.latitude;
+        const longitude = position.coords.longitude;
+        document.getElementById("location_status").innerHTML = "Location found";
+        document.getElementById("latitude").innerHTML = latitude;
+        document.getElementById("longitude").innerHTML = longitude;
+        document.getElementById("input-Latitude").value = latitude;
+        document.getElementById("input-Longitude").value = longitude;
+
+        getWeather(latitude, longitude);
+    }
+    function failureGeoloca(error) {
+        let statusText = "Unable to retrieve your location.";
+
+        switch (error.code) {
+            case error.PERMISSION_DENIED:
+                statusText = "User denied the request for Geolocation.";
+                break;
+            case error.POSITION_UNAVAILABLE:
+                statusText = "Location information is unavailable.";
+                break;
+            case error.TIMEOUT:
+                statusText = "The request to get user location timed out.";
+                break;
+            default:
+                statusText = "An unknown error occurred.";
+        }
+    }
+</script>
+<script>/*Weather Script*/
+    function getWeather(lat, lon) {
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current_weather=true&temperature_unit=fahrenheit&windspeed_unit=mph`;
+
+        fetch(url)
+            .then(response => response.json())
+            .then(data => {
+                const weather = data.current_weather;
+
+                document.getElementById('w-temp').textContent = weather.temperature;
+                document.getElementById('w-wind').textContent = weather.windspeed;
+                document.getElementById('w-desc').textContent = getWeatherHelper(weather.weathercode);
+                document.getElementById("weather-loading").hidden = true;
+                document.getElementById("weather-display").hidden = false;
+            })
+            .catch(err => {
+                console.error("Weather Error:", err);
+                document.getElementById("weather-loading").textContent = "Weather Error";
+            })
+    }
+    function getWeatherHelper(code) {
+        if (code === 0) return "Clear Sky";
+        if (code === 1 || code === 2 || code === 3) return "Partly Cloudy";
+        if (code === 45 || code === 48) return "Foggy";
+        if (code >= 51 && code <= 55) return "Drizzle";
+        if (code >= 61 && code <= 65) return "Rain";
+        if (code >= 71 && code <= 77) return "Snow";
+        if (code >= 80 && code <= 82) return "Showers";
+        if (code >= 95) return "Thunderstorm";
+        return "Unknown";
+    }
+</script>
+<script> /* Button script*/
+    const toggleButton = document.getElementById("menu-toggle");
+    const menuContent = document.getElementById("menu-content");
+
+    const filterToggle = document.getElementById("filter-toggle");
+    const filterContent = document.getElementById("filter-content");
+
+    toggleButton.addEventListener("click", () => {
+        const isHidden = menuContent.hasAttribute("hidden");
+        if (isHidden) {
+            menuContent.removeAttribute("hidden");
+        } else {
+            menuContent.setAttribute("hidden", "");
+        }
+        toggleButton.setAttribute("aria-expanded", isHidden ? "true" : "false");
+    });
+
+    filterToggle.addEventListener("click", () => {
+        const isHidden = filterContent.hasAttribute("hidden");
+        if (isHidden) {
+            filterContent.removeAttribute("hidden");
+        } else {
+            filterContent.setAttribute("hidden", "")
+        }
+        filterToggle.setAttribute("aria-expanded", isHidden ? "true" : "false")
+    });
+
+</script>
+<script> /*map pin script*/
+    // MAP CREATION
+    const worldBounds = L.latLngBounds([
+        [-90, -180],
+        [90, 180]
+    ]);
+    var map = L.map("map", { maxBounds: worldBounds, minZoom: 4, }).setView([33.239133, -97.104399], 13);
+    L.tileLayer("https://api.maptiler.com/maps/openstreetmap/{z}/{x}/{y}.jpg?key=aHXiYH1IJuZWjsBxx7H3", {
+        maxZoom: 19,
+        noWrap: true,
+        bounds: worldBounds,
+        attribution: `&copy; <a href="https://www.maptiler.com/copyright/"" target="_blank">MapTiler</a> &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap contributors</a>`
+    }).addTo(map);
+    map.invalidateSize();
+
+    const form = document.getElementById("fish-data-form");
+    const messageDiv = document.getElementById("message");
+    const longitudeInput = document.getElementById("input-Longitude");
+    const latitudeInput = document.getElementById("input-Latitude");
+    const markerCoords = [];
+    const allMarkerObjects = [];
+
+    //changes user number to month name
+    function getMonthName(monthNumber) {
+        if (!monthNumber) return "N/A"
+        const num = parseInt(monthNumber, 10);
+        const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+        return monthNames[num - 1] || "N/A";
+
+    }
+    // Marker Overlap Fix
+    function markerCheckandSpread(newLat, newLon, bufferDistance) {
+        let attempts = 0;
+        let adjustedLat = newLat;
+        let adjustedLon = newLon;
+        const maxAttempts = 150;
+        const degreeBuffer = bufferDistance / 69;
+
+
+        while (attempts < maxAttempts) {
+            let isOverlapping = false;
+
+            for (const coord of markerCoords) {
+                const distance = Math.sqrt(
+                    Math.pow(adjustedLat - coord.lat, 2) + Math.pow(adjustedLon - coord.lon, 2)
+                );
+                if (distance < degreeBuffer) {
+                    isOverlapping = true;
+                    break;
+                }
+            }
+            if (!isOverlapping) {
+                markerCoords.push({ lat: adjustedLat, lon: adjustedLon });
+                return { lat: adjustedLat, lon: adjustedLon };
+            }
+
+            const randomAngle = Math.random() * 2 * Math.PI;
+
+            const minJitter = degreeBuffer * 1.1;
+            const extraJitter = Math.random() * (degreeBuffer * 0.4);
+            const randomDistance = minJitter + extraJitter;
+
+            adjustedLat = newLat + (randomDistance * Math.sin(randomAngle));
+            adjustedLon = newLon + (randomDistance * Math.cos(randomAngle));
+
+            attempts++;
+
+        }
+        markerCoords.push({ lat: newLat, lon: newLon });
+        return { lat: newLat, lon: newLon };
+    }
+
+    function addMapPopup(fishData, report = null) { /* popup location and contents*/
+
+        const lat = parseFloat(fishData.latitude);
+        const lon = parseFloat(fishData.longitude);
+
+
+        let invasiveValue = 0;
+        if (report) {
+            invasiveValue = report.isInvasive;
+        } else {
+            invasiveValue = fishData.invasive_species_check;
+        }
+
+
+        if (report && report.isInvasive !== undefined) {
+            invasiveValue = report.isInvasive;
+        }
+
+        console.log(`Species: ${fishData.species}, Invasive Value:`, invasiveValue, typeof invasiveValue);
+
+        const invasiveText = (invasiveValue == 1 || invasiveValue === "1" || invasiveValue == true) ? "Yes" : "No";
+
+        const monthNumber = fishData.catch_date || "N/A";
+        const monthName = getMonthName(monthNumber);
+
+        let trendColor = "#3388ff";
+        let trendContent = '';
+        // change marker color based on percentChange
+        if (report && report.rawPercentChange !== undefined) {
+            const rawPercentChange = report.rawPercentChange;
+            if (rawPercentChange > 0) {
+                trendColor = "green";
+            } else if (rawPercentChange < 0) {
+                trendColor = "red";
+            } else {
+                trendColor = "#3388ff";
+            }
+
+            trendContent = ` 
+            <hr style = "margin: 5px 0;">
+            <strong>- Live Analysis -</strong><br>
+            <strong>Status:</strong> ${report.spawnStatus}<br>
+            <strong>Month Logged:</strong> ${monthName} (${monthNumber})<br>
+            <strong style="color: ${trendColor};">Trend: ${report.fishTrend}</strong><br>
+            <small>Catch (This/Last Mo.): ${report.thisMonthCatch} / ${report.lastMonthCatch}<>
+            `;
+
+        } else {
+            trendColor = "#9333ea";
+            trendContent = `
+                <hr style = "margin: 5px 0;">
+                <strong>Month Logged:</strong> ${monthName} (${monthNumber})<br>
+                <small>Historical data only no live analysis. </small>
+            `;
+        }
+
+        const adjustedCoords = markerCheckandSpread(lat, lon, 0.005);
+
+        const popupContent = `
+            <div style = "width: 180px; max-width 100%;">
+
+                <strong>New Catch Reported</strong>
+                <hr style="margin: 5px 0;">
+
+                <strong>Species:</strong> ${fishData.species}<br>
+                <strong>Weight:</strong> ${fishData.weight} lbs<br>
+                <strong>Length:</strong> ${fishData.length} inches<br>
+                <strong>Invasive Species:</strong> ${invasiveText}<br>
+
+                ${trendContent}
+
+                <hr style="margin: 5px 0;">
+                <small>Coords: ${adjustedCoords.lat.toFixed(6)}, ${adjustedCoords.lon.toFixed(6)}</small>
+            </div>
+            `;
+
+        const marker = L.circleMarker([adjustedCoords.lat, adjustedCoords.lon], {
+            radius: 4,
+            fill: true,
+            fillColor: trendColor,
+            fillOpacity: 1.0,
+            stroke: false
+        });
+        marker.addTo(map)
+            .bindPopup(popupContent, { maxWidth: 200 }).openPopup();
+        // Center the map on the new location
+
+        if (report) {
+            fishData.invasive_species_check = report.isInvasive;
+            fishData.catch_year = new Date().getFullYear();
+        }
+        allMarkerObjects.push({ marker: marker, fishData: fishData });
+
+        if (report) {
+            map.setView([adjustedCoords.lat, adjustedCoords.lon], map.getZoom() > 10 ? map.getZoom() : 13);
+            marker.openPopup();
+        }
+    }
+
+    window.applyFilters = function () {
+        const fSpecies = document.getElementById('filter-species').value;
+        const fMinWeight = parseFloat(document.getElementById('filter-min-weight').value);
+        const fMaxWeight = parseFloat(document.getElementById('filter-max-weight').value);
+        const fMinLength = parseFloat(document.getElementById('filter-min-length').value);
+        const fMaxLength = parseFloat(document.getElementById('filter-max-length').value);
+        const fInvasive = document.getElementById('filter-invasive').value;
+        const fMonth = parseInt(document.getElementById('filter-month').value);
+        const fYear = parseInt(document.getElementById('filter-year').value);
+
+        let visibleCount = 0;
+
+        allMarkerObjects.forEach(item => {
+            const data = item.fishData;
+            if (!data) return;
+            let show = true;
+            if (fSpecies !== 'all' && data.species !== fSpecies) show = false;
+
+            if (!isNaN(fMinWeight) && data.weight < fMinWeight) show = false;
+            if (!isNaN(fMaxWeight) && data.weight > fMaxWeight) show = false;
+
+            if (!isNaN(fMinLength) && data.length < fMinLength) show = false;
+            if (!isNaN(fMaxLength) && data.length > fMaxLength) show = false;
+
+            if (fInvasive !== 'all') {
+                if (data.invasive_species_check != fInvasive) show = false;
+            }
+            if (!isNaN(fMonth) && data.catch_date != fMonth) show = false;
+            if (!isNaN(fYear) && data.catch_year != fYear) show = false;
+            if (show) {
+                if (!map.hasLayer(item.marker)) map.addLayer(item.marker);
+                visibleCount++;
+            } else {
+                if (map.hasLayer(item.marker)) map.removeLayer(item.marker);
+            }
+        });
+
+    }
+    window.clearFilters = function () {
+        document.getElementById('filter-min-weight').value = '';
+        document.getElementById('filter-max-weight').value = '';
+        document.getElementById('filter-min-length').value = '';
+        document.getElementById('filter-max-length').value = '';
+        document.getElementById('filter-species').selectedIndex = 0;
+        document.getElementById('filter-invasive').selectedIndex = 0;
+        document.getElementById('filter-month').value = '';
+        document.getElementById('filter-year').value = '';
+        applyFilters();
+    }
+
+    // Historical Catch entries
+    function catchLoader() {
+        const serverUrl = "http://127.0.0.1:3000/get-all-catches"
+        fetch(serverUrl)
+            .then(response => {
+                if (!response.ok) {
+                    throw new Error(`HTTP EROR: ${response.status}`);
+                }
+                return response.json();
+            })
+            .then(data => {
+                if (data.success && data.catches && data.catches.length > 0) {
+                    console.log(`Loaded ${data.catches.length} existing catches.`);
+
+                    data.catches.forEach(catchRecord => {
+                        addMapPopup(catchRecord);
+                    });
+                } else {
+                    console.log("No previous catch data on server");
+                }
+            })
+            .catch(error => {
+                console.error("Error fetching data", error)
+            })
+    }
+    //loads species for the dropdown menu
+    function speciesLoader() {
+        const dropdown = document.getElementById('input-preference');
+        const filterDropdown = document.getElementById('filter-species');
+
+        fetch('http://127.0.0.1:3000/get-species-list')
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    data.speciesList.forEach(fish => {
+                        const option1 = document.createElement('option')
+                        option1.value = fish.species_name;
+                        option1.textContent = fish.species_name;
+                        dropdown.appendChild(option1);
+
+                        const option2 = document.createElement('option');
+                        option2.value = fish.species_name;
+                        option2.textContent = fish.species_name;
+                        filterDropdown.appendChild(option2);
+
+                    });
+                };
+            })
+            .catch(error => console.error("Error loading species list:", error))
+
+    }
+
+    //user input form
+    form.addEventListener("submit", function (event) {
+        event.preventDefault() //stops the website from reloading when submit is pressed
+        const species = document.getElementById("input-preference").value;
+        const weight = document.getElementById("input-weight").value;
+        const length = document.getElementById("input_length").value;
+        const date = document.getElementById("input-date").value;
+
+        const latitude = latitudeInput.value;
+        const longitude = longitudeInput.value;
+
+        const fishData = {
+            species: species,
+            weight: weight,
+            length: length,
+            latitude: latitude,
+            longitude: longitude,
+            catch_date: date
+        };
+        fetch("http://127.0.0.1:3000/add-data", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify(fishData)
+        })
+            .then(response => response.json())
+            .then(responseData => {
+                if (responseData.success) {
+                    messageDiv.textContent = "Fish added";
+                    messageDiv.style.color = "green";
+
+                    fishData.invasive_species_check = responseData.report.isInvasive;
+                    fishData.catch_year = new Date().getFullYear();
+
+                    addMapPopup(fishData, responseData.report);
+
+                } else {
+                    messageDiv.textContent = "Fish not added" + responseData.message;
+                    messageDiv.style.color = "red";
+                }
+            })
+    });
+    catchLoader();
+    speciesLoader();
+</script>
+</body>
+
+</html>
